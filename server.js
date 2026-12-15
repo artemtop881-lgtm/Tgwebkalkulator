@@ -1,13 +1,27 @@
-// server.js — Шпаргалка ИИ (сервер на GigaChat)
+// Шпаргалка — сервер для Render (Node 20)
+// Чат через GigaChat API (Сбер), история и калькулятор в SQLite.
+
 const express = require('express');
 const Database = require('better-sqlite3');
 const path = require('path');
 const crypto = require('crypto');
 
+// Сертификаты Сбера подписаны Минцифрой — отключаем строгую проверку SSL,
+// иначе Node оборвёт соединение ("fetch failed").
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+
 const PORT = process.env.PORT || 3000;
-const KEY = process.env.GIGACHAT_AUTH_KEY; // ключ авторизации из GigaChat Studio
 const MODEL = process.env.MODEL || 'GigaChat';
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data.db');
+
+// Ключ авторизации: либо готовый Authorization Key (base64),
+// либо собираем его из Client ID + Client Secret.
+let KEY = process.env.GIGACHAT_AUTH_KEY || '';
+if (!KEY && process.env.GIGACHAT_CLIENT_ID && process.env.GIGACHAT_CLIENT_SECRET) {
+  KEY = Buffer.from(
+    process.env.GIGACHAT_CLIENT_ID + ':' + process.env.GIGACHAT_CLIENT_SECRET
+  ).toString('base64');
+}
 
 const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
@@ -49,46 +63,66 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const cid = (req) => String(req.query.cid || req.body?.cid || '').slice(0, 64);
 
-// ---- GigaChat: временный токен (живёт ~30 минут, кэшируем) ----
-let gcToken = null, gcExp = 0;
+// ---------- GigaChat: получение временного токена (кэшируем) ----------
+let gcToken = null;
+let gcExp = 0;
+
 async function gcGetToken() {
   if (gcToken && Date.now() < gcExp - 60000) return gcToken;
+  if (!KEY) throw new Error('Нет ключа GigaChat (GIGACHAT_AUTH_KEY)');
+
   const r = await fetch('https://ngw.devices.sberbank.ru:9443/api/v2/oauth', {
     method: 'POST',
     headers: {
       'Authorization': 'Basic ' + KEY,
       'RqUID': crypto.randomUUID(),
       'Content-Type': 'application/x-www-form-urlencoded',
-      'Accept': 'application/json'
+      'Accept': 'application/json',
     },
-    body: 'scope=GIGACHAT_API_PERS'
+    body: 'scope=GIGACHAT_API_PERS',
   });
   const d = await r.json();
-  if (!r.ok) throw new Error(d.message || 'Ошибка получения токена GigaChat');
+  if (!r.ok) throw new Error('Токен GigaChat: ' + (d.message || r.status));
   gcToken = d.access_token;
   gcExp = d.expires_at;
   return gcToken;
 }
 
-// Загрузка фото в GigaChat (base64 -> id файла)
-async function gcUploadImage(token, dataUrl) {
+async function gcChat(messages) {
+  const token = await gcGetToken();
+  const r = await fetch('https://gigachat.devices.sberbank.ru/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + token,
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    },
+    body: JSON.stringify({ model: MODEL, max_tokens: 1500, messages }),
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error('GigaChat: ' + (data.message || JSON.stringify(data.error) || r.status));
+  return data.choices[0].message.content;
+}
+
+// Загрузка фото в GigaChat, возвращает id файла
+async function gcUploadImage(dataUrl, token) {
   const m = /^data:(image\/\w+);base64,(.+)$/.exec(dataUrl);
   if (!m) return null;
-  const ext = m[1] === 'image/png' ? 'png' : 'jpg';
   const fd = new FormData();
-  fd.append('file', new Blob([Buffer.from(m[2], 'base64')], { type: m[1] }), 'photo.' + ext);
-  fd.append('purpose', 'general');
-  const r = await fetch('https://api.giga.chat/v1/files', {
+  fd.append('file', new Blob([Buffer.from(m[2], 'base64')], { type: m[1] }), 'photo.jpg');
+  fd.append('purpose', 'GESTURE'); // для картинок в чате
+  const r = await fetch('https://gigachat.devices.sberbank.ru/api/v1/files', {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' },
-    body: fd
+    body: fd,
   });
   const d = await r.json();
-  if (!r.ok) throw new Error(d.message || 'Ошибка загрузки фото');
+  if (!r.ok) throw new Error('Загрузка фото: ' + (d.message || r.status));
   return d.id;
 }
 
-// ---- API истории ----
+// ---------- API ----------
+
 app.get('/api/history', (req, res) => {
   const c = cid(req);
   if (!c) return res.status(400).json({ error: 'cid' });
@@ -107,7 +141,6 @@ app.delete('/api/history', (req, res) => {
   res.json({ ok: true });
 });
 
-// ---- API калькулятора ----
 app.get('/api/calc', (req, res) => res.json(q.calcList.all(cid(req))));
 app.post('/api/calc', (req, res) => {
   q.calcAdd.run(cid(req), String(req.body.expr).slice(0, 300), String(req.body.result).slice(0, 80), Date.now());
@@ -115,7 +148,6 @@ app.post('/api/calc', (req, res) => {
 });
 app.delete('/api/calc', (req, res) => { q.calcClear.run(cid(req)); res.json({ ok: true }); });
 
-// ---- Чат с ИИ ----
 app.post('/api/chat', async (req, res) => {
   const c = cid(req);
   const text = String(req.body.text || '').trim();
@@ -126,31 +158,20 @@ app.post('/api/chat', async (req, res) => {
   const history = q.recent.all(c).reverse();
   q.add.run(c, 'user', text || '📷 Фото', image, Date.now());
 
+  // GigaChat: история без картинок, только текст
   const messages = [{ role: 'system', content: SYSTEM }];
   for (const m of history) messages.push({ role: m.role, content: m.text });
 
   try {
     const token = await gcGetToken();
-
     const msg = { role: 'user', content: text || 'Реши или объясни то, что на фото.' };
     if (image) {
-      const fileId = await gcUploadImage(token, image);
+      const fileId = await gcUploadImage(image, token);
       if (fileId) msg.attachments = [fileId];
     }
     messages.push(msg);
 
-    const r = await fetch('https://api.giga.chat/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + token,
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
-      body: JSON.stringify({ model: MODEL, max_tokens: 1500, messages })
-    });
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.message || 'Ошибка API');
-    const answer = data.choices?.[0]?.message?.content || 'Пустой ответ модели';
+    const answer = await gcChat(messages);
     const info = q.add.run(c, 'assistant', answer, null, Date.now());
     res.json({ id: info.lastInsertRowid, text: answer });
   } catch (e) {
