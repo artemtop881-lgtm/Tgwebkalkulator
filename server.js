@@ -1,181 +1,296 @@
-// Шпаргалка — сервер (Express + SQLite + GigaChat)
-const express = require('express');
-const Database = require('better-sqlite3');
-const path = require('path');
-const crypto = require('crypto');
-
-const PORT = process.env.PORT || 3000;
-const MODEL = process.env.MODEL || 'GigaChat';
-const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data.db');
-
-// Сертификаты Минцифры: отключаем строгую проверку, иначе fetch падает
+// Шпаргалка — сервер: GigaChat + аккаунты + сохранённые переписки
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
-const KEY = process.env.GIGACHAT_AUTH_KEY || null;
-const CLIENT_ID = process.env.GIGACHAT_CLIENT_ID || null;
-const CLIENT_SECRET = process.env.GIGACHAT_CLIENT_SECRET || null;
+const express = require('express');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const Database = require('better-sqlite3');
 
-// Собирает Authorization Key из пары Client ID:Client Secret, если он не задан целиком
-function resolveAuthKey() {
-  if (KEY) {
-    // если вставили только Client Secret — склеиваем с Client ID
-    if (CLIENT_ID && !KEY.includes(':')) {
-      return Buffer.from(`${CLIENT_ID}:${KEY}`).toString('base64');
-    }
-    return KEY;
-  }
-  if (CLIENT_ID && CLIENT_SECRET) {
-    return Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64');
-  }
-  return null;
-}
+const PORT = process.env.PORT || 3000;
+const AUTH_KEY = process.env.GIGACHAT_AUTH_KEY || '';
+const CLIENT_ID = process.env.GIGACHAT_CLIENT_ID || '';
+const CLIENT_SECRET = process.env.GIGACHAT_CLIENT_SECRET || '';
+const MODEL = process.env.MODEL || 'GigaChat';
+
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data.db');
+const dbDir = path.dirname(DB_PATH);
+if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
 
 const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
-db.exec(`CREATE TABLE IF NOT EXISTS messages(
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  cid TEXT NOT NULL,
-  role TEXT NOT NULL,
-  text TEXT NOT NULL,
-  image TEXT,
-  starred INTEGER DEFAULT 0,
-  ts INTEGER NOT NULL
+  username TEXT UNIQUE NOT NULL,
+  pass_hash TEXT NOT NULL,
+  salt TEXT NOT NULL,
+  created_at INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_cid ON messages(cid, id);
-CREATE TABLE IF NOT EXISTS calc(
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS conversations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  cid TEXT NOT NULL,
-  expr TEXT NOT NULL,
-  result TEXT NOT NULL,
-  ts INTEGER NOT NULL
-);`);
-
-const q = {
-  add: db.prepare('INSERT INTO messages(cid,role,text,image,starred,ts) VALUES(?,?,?,?,0,?)'),
-  hist: db.prepare('SELECT id,role,text,image,starred,ts FROM messages WHERE cid=? ORDER BY id'),
-  recent: db.prepare('SELECT role,text FROM messages WHERE cid=? ORDER BY id DESC LIMIT 30'),
-  stars: db.prepare('SELECT id,text,ts FROM messages WHERE cid=? AND starred=1 ORDER BY id DESC'),
-  star: db.prepare('UPDATE messages SET starred = 1 - starred WHERE id=? AND cid=?'),
-  clear: db.prepare('DELETE FROM messages WHERE cid=?'),
-  calcAdd: db.prepare('INSERT INTO calc(cid,expr,result,ts) VALUES(?,?,?,?)'),
-  calcList: db.prepare('SELECT id,expr,result FROM calc WHERE cid=? ORDER BY id DESC LIMIT 50'),
-  calcClear: db.prepare('DELETE FROM calc WHERE cid=?'),
-};
-
-const SYSTEM = `Ты — ИИ-помощник «Шпаргалка». Отвечай по-русски, коротко и по делу, в виде удобной шпаргалки: заголовок, главное в пунктах, формулы или примеры, если нужно. Если пришло фото — сначала распознай задание или текст на нём, затем дай решение или объяснение. Помни предыдущие сообщения и опирайся на них.`;
+  user_id INTEGER NOT NULL,
+  title TEXT NOT NULL DEFAULT 'Новый чат',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversation_id INTEGER NOT NULL,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+`);
 
 const app = express();
 app.use(express.json({ limit: '15mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-const cid = (req) => String(req.query.cid || req.body?.cid || '').slice(0, 64);
+// ---------- аккаунты ----------
 
-// Токен GigaChat с кэшем (живёт ~30 минут)
-let gcToken = null, gcExp = 0;
-async function gcGetToken() {
-  if (gcToken && Date.now() < gcExp - 60000) return gcToken;
-  const auth = resolveAuthKey();
-  if (!auth) throw new Error('Не задан ключ GigaChat (GIGACHAT_AUTH_KEY)');
-  const r = await fetch('https://ngw.devices.sberbank.ru:9443/api/v2/oauth', {
+function hashPassword(password, salt) {
+  return crypto.scryptSync(String(password), salt, 64).toString('hex');
+}
+
+function getUser(req) {
+  const h = req.headers.authorization || '';
+  const token = h.startsWith('Bearer ') ? h.slice(7) : null;
+  if (!token) return null;
+  return db.prepare(
+    'SELECT u.id, u.username FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?'
+  ).get(token) || null;
+}
+
+function requireAuth(req, res, next) {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: 'Нужно войти' });
+  req.user = user;
+  next();
+}
+
+app.post('/api/register', (req, res) => {
+  const username = String(req.body.username || '').trim();
+  const password = String(req.body.password || '');
+  if (username.length < 3 || username.length > 30) {
+    return res.status(400).json({ error: 'Имя: от 3 до 30 символов' });
+  }
+  if (password.length < 4) {
+    return res.status(400).json({ error: 'Пароль: минимум 4 символа' });
+  }
+  if (db.prepare('SELECT id FROM users WHERE username = ?').get(username)) {
+    return res.status(400).json({ error: 'Такое имя уже занято' });
+  }
+  const salt = crypto.randomBytes(16).toString('hex');
+  const info = db.prepare('INSERT INTO users(username, pass_hash, salt, created_at) VALUES (?,?,?,?)')
+    .run(username, hashPassword(password, salt), salt, Date.now());
+  const token = crypto.randomBytes(32).toString('hex');
+  db.prepare('INSERT INTO sessions(token, user_id, created_at) VALUES (?,?,?)').run(token, info.lastInsertRowid, Date.now());
+  res.json({ token, username });
+});
+
+app.post('/api/login', (req, res) => {
+  const username = String(req.body.username || '').trim();
+  const password = String(req.body.password || '');
+  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  if (!user || hashPassword(password, user.salt) !== user.pass_hash) {
+    return res.status(401).json({ error: 'Неверное имя или пароль' });
+  }
+  const token = crypto.randomBytes(32).toString('hex');
+  db.prepare('INSERT INTO sessions(token, user_id, created_at) VALUES (?,?,?)').run(token, user.id, Date.now());
+  res.json({ token, username: user.username });
+});
+
+app.get('/api/me', (req, res) => {
+  const user = getUser(req);
+  if (!user) return res.status(401).json({ error: 'Нужно войти' });
+  res.json({ username: user.username });
+});
+
+app.post('/api/logout', (req, res) => {
+  const h = req.headers.authorization || '';
+  const token = h.startsWith('Bearer ') ? h.slice(7) : null;
+  if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+  res.json({ ok: true });
+});
+
+// ---------- переписки ----------
+
+app.get('/api/conversations', requireAuth, (req, res) => {
+  const rows = db.prepare(
+    'SELECT id, title, created_at FROM conversations WHERE user_id = ? ORDER BY id DESC LIMIT 200'
+  ).all(req.user.id);
+  res.json({ conversations: rows });
+});
+
+app.post('/api/conversations', requireAuth, (req, res) => {
+  const info = db.prepare('INSERT INTO conversations(user_id, title, created_at) VALUES (?,?,?)')
+    .run(req.user.id, 'Новый чат', Date.now());
+  res.json({ id: info.lastInsertRowid });
+});
+
+app.delete('/api/conversations/:id', requireAuth, (req, res) => {
+  const conv = db.prepare('SELECT * FROM conversations WHERE id = ? AND user_id = ?')
+    .get(req.params.id, req.user.id);
+  if (!conv) return res.status(404).json({ error: 'Не найдено' });
+  db.prepare('DELETE FROM messages WHERE conversation_id = ?').run(conv.id);
+  db.prepare('DELETE FROM conversations WHERE id = ?').run(conv.id);
+  res.json({ ok: true });
+});
+
+app.get('/api/conversations/:id/messages', requireAuth, (req, res) => {
+  const conv = db.prepare('SELECT * FROM conversations WHERE id = ? AND user_id = ?')
+    .get(req.params.id, req.user.id);
+  if (!conv) return res.status(404).json({ error: 'Не найдено' });
+  const rows = db.prepare(
+    'SELECT role, content, created_at FROM messages WHERE conversation_id = ? ORDER BY id'
+  ).all(conv.id);
+  res.json({ id: conv.id, title: conv.title, messages: rows });
+});
+
+// ---------- GigaChat ----------
+
+let gigaToken = null;
+let gigaTokenExp = 0;
+
+function authKey() {
+  if (AUTH_KEY) return AUTH_KEY;
+  if (CLIENT_ID && CLIENT_SECRET) {
+    return Buffer.from(CLIENT_ID + ':' + CLIENT_SECRET).toString('base64');
+  }
+  return null;
+}
+
+async function getGigaToken() {
+  if (gigaToken && Date.now() < gigaTokenExp) return gigaToken;
+  const key = authKey();
+  if (!key) throw new Error('На сервере не задан GIGACHAT_AUTH_KEY');
+  const res = await fetch('https://ngw.devices.sberbank.ru:9443/api/v2/oauth', {
     method: 'POST',
     headers: {
-      'Authorization': 'Basic ' + auth,
-      'RqUID': crypto.randomUUID(),
+      Authorization: 'Basic ' + key,
+      RqUID: crypto.randomUUID(),
       'Content-Type': 'application/x-www-form-urlencoded',
-      'Accept': 'application/json'
+      Accept: 'application/json'
     },
     body: 'scope=GIGACHAT_API_PERS'
   });
-  const d = await r.json();
-  if (!r.ok) throw new Error(d.message || 'Ошибка получения токена');
-  gcToken = d.access_token;
-  gcExp = d.expires_at || Date.now() + 25 * 60 * 1000;
-  return gcToken;
+  if (!res.ok) {
+    const t = await res.text();
+    throw new Error('Не удалось получить токен GigaChat (' + res.status + '): ' + t.slice(0, 200));
+  }
+  const data = await res.json();
+  gigaToken = data.access_token;
+  gigaTokenExp = Date.now() + 25 * 60 * 1000;
+  return gigaToken;
 }
 
-app.get('/api/history', (req, res) => {
-  const c = cid(req);
-  if (!c) return res.status(400).json({ error: 'cid' });
-  res.json(q.hist.all(c));
-});
-
-app.get('/api/stars', (req, res) => res.json(q.stars.all(cid(req))));
-
-app.post('/api/star', (req, res) => {
-  q.star.run(Number(req.body.id), cid(req));
-  res.json({ ok: true });
-});
-
-app.delete('/api/history', (req, res) => {
-  q.clear.run(cid(req));
-  res.json({ ok: true });
-});
-
-app.get('/api/calc', (req, res) => res.json(q.calcList.all(cid(req))));
-app.post('/api/calc', (req, res) => {
-  q.calcAdd.run(cid(req), String(req.body.expr).slice(0, 300), String(req.body.result).slice(0, 80), Date.now());
-  res.json({ ok: true });
-});
-app.delete('/api/calc', (req, res) => { q.calcClear.run(cid(req)); res.json({ ok: true }); });
-
-// Загрузка фото в GigaChat (обязательно purpose=GIGACHAT_CVA)
-async function gcUploadImage(base64, mime) {
-  const token = await gcGetToken();
+async function uploadPhoto(dataUrl) {
+  const token = await getGigaToken();
+  const m = /^data:(.+);base64,(.+)$/.exec(dataUrl);
+  if (!m) throw new Error('Неправильный формат фото');
+  const blob = new Blob([Buffer.from(m[2], 'base64')], { type: m[1] });
   const fd = new FormData();
-  fd.append('file', new Blob([Buffer.from(base64, 'base64')], { type: mime }), 'photo.jpg');
+  fd.append('file', blob, 'photo.jpg');
   fd.append('purpose', 'GIGACHAT_CVA');
-  const up = await fetch('https://gigachat.devices.sberbank.ru/api/v1/files', {
+  const res = await fetch('https://gigachat.devices.sberbank.ru/api/v1/files', {
     method: 'POST',
-    headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' },
+    headers: { Authorization: 'Bearer ' + token },
     body: fd
   });
-  const d = await up.json();
-  if (!up.ok) throw new Error('Загрузка фото: ' + (d.message || d.code || up.status));
-  return d.id;
+  if (!res.ok) {
+    const t = await res.text();
+    throw new Error('Загрузка фото: ' + t.slice(0, 200));
+  }
+  const data = await res.json();
+  return data.id;
 }
 
-app.post('/api/chat', async (req, res) => {
-  const c = cid(req);
-  const text = String(req.body.text || '').trim();
-  const image = req.body.image || null; // data URL
-  if (!c || (!text && !image)) return res.status(400).json({ error: 'Пустое сообщение' });
-  if (!resolveAuthKey()) return res.status(500).json({ error: 'На сервере не задан GIGACHAT_AUTH_KEY' });
+async function gigaChat(apiMessages) {
+  const token = await getGigaToken();
+  const res = await fetch('https://gigachat.devices.sberbank.ru/api/v1/chat/completions', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: MODEL,
+      messages: apiMessages,
+      temperature: 0.7,
+      max_tokens: 1024
+    })
+  });
+  if (!res.ok) {
+    const t = await res.text();
+    throw new Error('GigaChat (' + res.status + '): ' + t.slice(0, 300));
+  }
+  const data = await res.json();
+  return (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '(пустой ответ)';
+}
 
-  const history = q.recent.all(c).reverse();
-  q.add.run(c, 'user', text || '📷 Фото', image, Date.now());
+const SYSTEM_PROMPT =
+  'Ты — «Шпаргалка», дружелюбный помощник школьника. Отвечай на русском языке. ' +
+  'Если просят решить пример или задачу — решай по шагам с объяснением каждого действия. ' +
+  'Отвечай кратко и понятно.';
 
-  const messages = history.map((m) => ({ role: m.role, content: m.text }));
-
-  const msg = { role: 'user', content: text || 'Реши или объясни то, что на фото.' };
-
+app.post('/api/chat', requireAuth, async (req, res) => {
   try {
-    if (image) {
-      const m = /^data:(image\/\w+);base64,(.+)$/.exec(image);
-      if (m) {
-        const fileId = await gcUploadImage(m[2], m[1]);
-        msg.attachments = [fileId];
-      }
-    }
-    messages.push(msg);
+    const message = String(req.body.message || '').trim();
+    const photo = req.body.photo || null;
+    if (!message && !photo) return res.status(400).json({ error: 'Пустой запрос' });
 
-    const token = await gcGetToken();
-    const r = await fetch('https://gigachat.devices.sberbank.ru/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + token,
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
-      body: JSON.stringify({ model: MODEL, max_tokens: 1500, messages }),
+    let convId = req.body.conversationId || null;
+    if (convId) {
+      const conv = db.prepare('SELECT * FROM conversations WHERE id = ? AND user_id = ?').get(convId, req.user.id);
+      if (!conv) convId = null;
+    }
+    if (!convId) {
+      const info = db.prepare('INSERT INTO conversations(user_id, title, created_at) VALUES (?,?,?)')
+        .run(req.user.id, (message || 'Фото задания').slice(0, 60), Date.now());
+      convId = info.lastInsertRowid;
+    }
+
+    let fileId = null;
+    if (photo) fileId = await uploadPhoto(photo);
+
+    db.prepare('INSERT INTO messages(conversation_id, role, content, created_at) VALUES (?,?,?,?)')
+      .run(convId, 'user', photo ? (message || '[фото задания]') : message, Date.now());
+
+    const history = db.prepare(
+      'SELECT role, content FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 20'
+    ).all(convId).reverse();
+
+    const apiMessages = [{ role: 'system', content: SYSTEM_PROMPT }];
+    if (fileId) {
+      apiMessages.push({
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { name: fileId } },
+          { type: 'text', text: message || 'Что на фото? Помоги с заданием.' }
+        ]
+      });
+    }
+    history.forEach((h, i) => {
+      if (fileId && i === history.length - 1) return; // последнее сообщение уже ушло с фото
+      apiMessages.push({ role: h.role === 'assistant' ? 'assistant' : 'user', content: h.content });
     });
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.message || data.error?.message || 'Ошибка API');
-    const answer = data.choices[0].message.content;
-    const info = q.add.run(c, 'assistant', answer, null, Date.now());
-    res.json({ id: info.lastInsertRowid, text: answer });
+
+    const reply = await gigaChat(apiMessages);
+
+    db.prepare('INSERT INTO messages(conversation_id, role, content, created_at) VALUES (?,?,?,?)')
+      .run(convId, 'assistant', reply, Date.now());
+
+    res.json({ conversationId: convId, reply });
   } catch (e) {
-    res.status(502).json({ error: e.message });
+    res.status(500).json({ error: 'Не получилось: ' + e.message });
   }
 });
 
-app.listen(PORT, () => console.log('Шпаргалка: http://localhost:' + PORT));
+app.use((req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+app.listen(PORT, () => console.log('Шпаргалка запущена на порту ' + PORT));
