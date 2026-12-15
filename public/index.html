@@ -1,513 +1,522 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0a0613">
 <title>Шпаргалка</title>
 <style>
-  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html, body { height:100%; }
-  body {
-    font-family: -apple-system, 'Segoe UI', Roboto, sans-serif;
-    background: linear-gradient(160deg, #1b1038 0%, #0e081c 100%);
-    color:#fff; overflow:hidden;
-  }
-  .hidden { display:none !important; }
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html, body { height:100%; }
+body {
+  font-family:-apple-system,'Segoe UI',Roboto,sans-serif;
+  color:#f1ecff;
+  overflow:hidden;
+  background:
+    radial-gradient(900px 600px at 85% -5%, rgba(139,92,246,.30), transparent 60%),
+    radial-gradient(700px 500px at -10% 105%, rgba(99,102,241,.22), transparent 60%),
+    radial-gradient(600px 400px at 50% 120%, rgba(236,72,153,.12), transparent 60%),
+    #0a0613;
+}
+.hidden { display:none !important; }
+@keyframes pop { from { opacity:0; transform:translateY(10px) scale(.98); } to { opacity:1; transform:none; } }
 
-  /* ---------- Экран входа ---------- */
-  #authScreen {
-    position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:20px;
-  }
-  .auth-card {
-    width:100%; max-width:380px; background:rgba(255,255,255,.06);
-    border:1px solid rgba(255,255,255,.1); border-radius:24px; padding:28px 22px; text-align:center;
-  }
-  .auth-logo {
-    width:72px; height:72px; margin:0 auto 14px; border-radius:50%;
-    background:linear-gradient(135deg,#8b5cf6,#6d28d9);
-    box-shadow:0 0 40px rgba(139,92,246,.5);
-  }
-  .auth-card h1 { font-size:26px; margin-bottom:6px; }
-  .auth-card p { color:#b9a8e6; font-size:14px; margin-bottom:20px; }
-  .auth-card input {
-    width:100%; padding:14px; margin-bottom:12px; border-radius:14px;
-    border:1px solid rgba(255,255,255,.15); background:rgba(255,255,255,.07);
-    color:#fff; font-size:16px; outline:none;
-  }
-  .auth-card input:focus { border-color:#8b5cf6; }
-  .btn-main {
-    width:100%; padding:15px; border:none; border-radius:14px; font-size:16px; font-weight:600;
-    background:linear-gradient(135deg,#8b5cf6,#7c3aed); color:#fff; cursor:pointer;
-  }
-  .btn-main:active { opacity:.85; }
-  .auth-switch { margin-top:16px; color:#b9a8e6; font-size:14px; }
-  .auth-switch span { color:#a78bfa; cursor:pointer; text-decoration:underline; }
-  .auth-error { color:#f87171; font-size:14px; min-height:18px; margin-bottom:8px; }
+/* ---------- AUTH ---------- */
+#authScreen { height:100dvh; display:flex; align-items:center; justify-content:center; padding:24px; }
+.auth-card { width:100%; max-width:380px; padding:32px 24px; border-radius:28px; text-align:center; animation:pop .45s ease;
+  background:linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.04));
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.25);
+  backdrop-filter:blur(24px); }
+.logo { width:76px; height:76px; margin:0 auto 16px; border-radius:26px; display:flex; align-items:center; justify-content:center; font-size:34px;
+  background:linear-gradient(135deg,#a78bfa,#7c3aed 55%,#4f46e5);
+  box-shadow:0 14px 34px rgba(124,58,237,.5), inset 0 2px 6px rgba(255,255,255,.5); }
+.title { font-size:34px; font-weight:800;
+  background:linear-gradient(135deg,#c4b5fd,#818cf8,#f0abfc);
+  -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; }
+.subtitle { color:#a99cc9; font-size:14px; margin:4px 0 18px; }
+.auth-card input { width:100%; margin:8px 0; padding:14px 16px; border-radius:16px; font-size:16px; color:#fff; outline:none; transition:.2s;
+  background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.14); }
+.auth-card input:focus { border-color:#a78bfa; box-shadow:0 0 0 4px rgba(139,92,246,.25); background:rgba(255,255,255,.10); }
+.err { color:#fda4af; font-size:13px; margin-top:8px; }
+.btn { width:100%; margin-top:10px; padding:14px; border-radius:16px; font-size:16px; font-weight:700; border:none; color:#fff; cursor:pointer; transition:.15s; }
+.btn:active { transform:scale(.97); }
+.btn:disabled { opacity:.6; }
+.btn-main { background:linear-gradient(135deg,#a78bfa,#7c3aed 55%,#6366f1);
+  box-shadow:0 12px 26px rgba(124,58,237,.45), inset 0 1px 0 rgba(255,255,255,.45); }
+.btn-ghost { background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.16); }
 
-  /* ---------- Приложение ---------- */
-  #app { display:flex; flex-direction:column; height:100dvh; }
-  header {
-    display:flex; align-items:center; gap:10px; padding:12px 16px;
-    border-bottom:1px solid rgba(255,255,255,.07);
-  }
-  .logo {
-    width:40px; height:40px; border-radius:50%; flex:none;
-    background:linear-gradient(135deg,#a78bfa,#7c3aed);
-    box-shadow:0 0 18px rgba(139,92,246,.45);
-  }
-  .head-text { flex:1; min-width:0; }
-  .head-text b { font-size:19px; display:block; }
-  .head-text small { color:#b9a8e6; font-size:12px; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .icon-btn {
-    width:38px; height:38px; flex:none; border-radius:12px; border:none; font-size:17px;
-    background:rgba(255,255,255,.08); color:#fff; cursor:pointer;
-  }
+/* ---------- APP SHELL ---------- */
+#app { height:100dvh; display:flex; flex-direction:column; }
+.topbar { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; z-index:5;
+  background:linear-gradient(180deg, rgba(20,12,40,.92), rgba(20,12,40,.55));
+  border-bottom:1px solid rgba(255,255,255,.10); backdrop-filter:blur(20px); }
+.brand { display:flex; gap:10px; align-items:center; }
+.logo.small { width:40px; height:40px; border-radius:14px; font-size:18px; margin:0; }
+.brand-name { font-weight:800; font-size:18px; }
+.brand-user { font-size:12px; color:#c4b5fd; }
+.top-actions { display:flex; gap:8px; }
+.icon-btn { width:38px; height:38px; border-radius:12px; border:1px solid rgba(255,255,255,.14); color:#fff; font-size:15px; cursor:pointer; transition:.15s;
+  background:rgba(255,255,255,.08);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.15), 0 4px 12px rgba(0,0,0,.3); }
+.icon-btn:active { transform:scale(.92); filter:brightness(1.3); }
 
-  main { flex:1; overflow-y:auto; padding:14px 12px 12px; }
+main { flex:1; overflow:hidden; position:relative; }
+.tab { height:100%; display:flex; flex-direction:column; }
 
-  /* ---------- Чат ---------- */
-  #chatList { display:flex; flex-direction:column; gap:10px; padding-bottom:8px; }
-  .msg { max-width:86%; padding:12px 14px; font-size:15.5px; line-height:1.45; white-space:pre-wrap; word-wrap:break-word; }
-  .msg.user {
-    align-self:flex-end; border-radius:18px 18px 4px 18px;
-    background:linear-gradient(135deg,#8b5cf6,#7c3aed);
-  }
-  .msg.bot {
-    align-self:flex-start; border-radius:18px 18px 18px 4px;
-    background:rgba(255,255,255,.09); border:1px solid rgba(255,255,255,.06);
-  }
-  .msg img { max-width:100%; border-radius:12px; display:block; margin-top:6px; }
-  .sys-note { align-self:center; color:#b9a8e6; font-size:13px; padding:4px 10px; }
+/* ---------- CHAT ---------- */
+.messages { flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:10px; scroll-behavior:smooth; }
+.messages::-webkit-scrollbar { display:none; }
+.msg { max-width:84%; padding:12px 15px; border-radius:20px; font-size:15.5px; line-height:1.5; white-space:pre-wrap; word-break:break-word; animation:pop .25s ease; }
+.msg.user { align-self:flex-end; color:#fff; border-bottom-right-radius:6px;
+  background:linear-gradient(135deg,#8b5cf6,#6d28d9);
+  box-shadow:0 8px 22px rgba(124,58,237,.40), inset 0 1px 0 rgba(255,255,255,.30); }
+.msg.assistant { align-self:flex-start; color:#ede9fe; border-bottom-left-radius:6px;
+  background:linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.05));
+  border:1px solid rgba(255,255,255,.13);
+  box-shadow:0 8px 22px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.14); }
+.typing { display:flex; gap:5px; padding:16px 18px; }
+.typing span { width:7px; height:7px; border-radius:50%; background:#a78bfa; animation:blink 1.2s infinite; }
+.typing span:nth-child(2) { animation-delay:.2s; }
+.typing span:nth-child(3) { animation-delay:.4s; }
+@keyframes blink { 0%,80%,100% { opacity:.25; transform:translateY(0); } 40% { opacity:1; transform:translateY(-4px); } }
+.empty { margin:auto; text-align:center; color:#a99cc9; font-size:15px; line-height:1.6; padding:20px; }
 
-  .photo-chip {
-    display:none; align-items:center; gap:8px; margin:0 12px 6px; padding:8px 12px;
-    background:rgba(139,92,246,.18); border:1px solid rgba(139,92,246,.4); border-radius:14px; font-size:14px;
-  }
-  .photo-chip img { width:34px; height:34px; object-fit:cover; border-radius:8px; }
-  .photo-chip span { flex:1; }
-  .photo-chip button { background:none; border:none; color:#f87171; font-size:17px; cursor:pointer; }
+.chips { display:flex; gap:8px; padding:4px 12px 8px; overflow-x:auto; }
+.chips::-webkit-scrollbar { display:none; }
+.chip { white-space:nowrap; padding:8px 14px; border-radius:999px; font-size:13px; color:#ddd6fe; cursor:pointer; transition:.15s;
+  background:rgba(139,92,246,.15); border:1px solid rgba(139,92,246,.35);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12); }
+.chip:active { transform:scale(.95); }
 
-  .inputbar {
-    display:flex; align-items:center; gap:8px; padding:10px 12px;
-    border-top:1px solid rgba(255,255,255,.07);
-  }
-  .round-btn {
-    width:44px; height:44px; flex:none; border-radius:50%; border:none; font-size:18px;
-    background:rgba(255,255,255,.09); color:#fff; cursor:pointer;
-  }
-  .round-btn.active { background:#8b5cf6; }
-  #msgInput {
-    flex:1; min-width:0; padding:12px 14px; border-radius:22px;
-    border:1px solid rgba(255,255,255,.15); background:rgba(255,255,255,.07);
-    color:#fff; font-size:16px; outline:none;
-  }
-  #sendBtn { background:linear-gradient(135deg,#8b5cf6,#7c3aed); }
+.inputbar { display:flex; gap:8px; align-items:center; padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+  background:rgba(15,9,30,.88); border-top:1px solid rgba(255,255,255,.10); backdrop-filter:blur(20px); }
+#msgInput { flex:1; min-width:0; padding:13px 16px; border-radius:22px; font-size:16px; color:#fff; outline:none; transition:.2s;
+  background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14);
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.25); }
+#msgInput:focus { border-color:#a78bfa; box-shadow:inset 0 2px 6px rgba(0,0,0,.25), 0 0 0 4px rgba(139,92,246,.2); }
+.round-btn { width:44px; height:44px; flex:none; border-radius:50%; font-size:18px; color:#fff; cursor:pointer; transition:.15s;
+  border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.08);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.15), 0 4px 12px rgba(0,0,0,.3); }
+.round-btn:active { transform:scale(.9); }
+.round-btn.active { background:linear-gradient(135deg,#f43f5e,#ec4899); box-shadow:0 0 0 5px rgba(244,63,94,.25); }
+.send-btn { width:46px; height:46px; flex:none; border-radius:50%; border:none; color:#fff; font-size:18px; cursor:pointer; transition:.15s;
+  background:linear-gradient(135deg,#a78bfa,#7c3aed 55%,#6366f1);
+  box-shadow:0 8px 20px rgba(124,58,237,.5), inset 0 1px 0 rgba(255,255,255,.45); }
+.send-btn:active { transform:scale(.88); }
 
-  /* ---------- Калькулятор ---------- */
-  #view-calc { display:flex; flex-direction:column; height:100%; }
-  #calcScreen {
-    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1);
-    border-radius:20px; padding:22px 16px; text-align:right;
-    font-size:34px; min-height:86px; word-break:break-all; margin-bottom:12px;
-  }
-  #calcPad { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; flex:1; }
-  .calc-btn {
-    border:none; border-radius:18px; font-size:24px; color:#fff; cursor:pointer;
-    background:rgba(255,255,255,.09); min-height:58px;
-  }
-  .calc-btn.op { background:rgba(139,92,246,.35); }
-  .calc-btn.eq { background:linear-gradient(135deg,#8b5cf6,#7c3aed); }
-  .calc-btn.danger { background:rgba(248,113,113,.25); }
+/* ---------- CALCULATOR ---------- */
+#tab-calc { padding:14px; gap:12px; overflow-y:auto; }
+.calc-card { padding:18px; border-radius:24px; text-align:right;
+  background:linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.04));
+  border:1px solid rgba(255,255,255,.15);
+  box-shadow:0 16px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.20); }
+.calc-expr { font-size:20px; color:#c4b5fd; min-height:26px; word-break:break-all; }
+.calc-result { font-size:42px; font-weight:800; min-height:52px; word-break:break-all; margin-top:4px;
+  background:linear-gradient(135deg,#ffffff,#c4b5fd);
+  -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; }
+.explain-btn { width:100%; margin-top:14px; padding:13px; border-radius:16px; border:none; color:#fff; font-size:15px; font-weight:700; cursor:pointer; transition:.15s;
+  background:linear-gradient(135deg,#2dd4bf,#6366f1);
+  box-shadow:0 10px 24px rgba(45,212,191,.30), inset 0 1px 0 rgba(255,255,255,.40); }
+.explain-btn:active { transform:scale(.97); }
+.keypad { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+.key { height:60px; border-radius:18px; border:1px solid rgba(255,255,255,.12); color:#fff; font-size:22px; font-weight:600; cursor:pointer; transition:.12s;
+  background:linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.05));
+  box-shadow:0 6px 16px rgba(0,0,0,.40), inset 0 1px 0 rgba(255,255,255,.18); }
+.key:active { transform:scale(.94); filter:brightness(1.25); }
+.key.op { color:#c4b5fd; background:linear-gradient(180deg, rgba(139,92,246,.28), rgba(139,92,246,.10)); }
+.key.eq { background:linear-gradient(135deg,#a78bfa,#7c3aed 55%,#6366f1);
+  box-shadow:0 10px 24px rgba(124,58,237,.5), inset 0 1px 0 rgba(255,255,255,.45); }
 
-  /* ---------- История ---------- */
-  .hist-item {
-    display:flex; align-items:center; gap:12px; padding:14px; margin-bottom:10px;
-    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.08);
-    border-radius:16px; cursor:pointer;
-  }
-  .hist-item .h-emoji { font-size:20px; }
-  .hist-item .h-title { flex:1; min-width:0; }
-  .hist-item .h-title b { display:block; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .hist-item .h-title small { color:#b9a8e6; font-size:12px; }
-  .hist-del { background:none; border:none; color:#f87171; font-size:18px; cursor:pointer; padding:6px; }
-  .empty-note { text-align:center; color:#b9a8e6; padding:40px 20px; font-size:15px; }
-  #logoutBtn {
-    width:100%; margin-top:14px; padding:13px; border-radius:14px; border:1px solid rgba(248,113,113,.4);
-    background:rgba(248,113,113,.12); color:#f87171; font-size:15px; cursor:pointer;
-  }
+/* ---------- HISTORY ---------- */
+#tab-history { overflow-y:auto; padding:14px; }
+#tab-history::-webkit-scrollbar { display:none; }
+.history-list { display:flex; flex-direction:column; gap:10px; padding-bottom:10px; }
+.chat-card { padding:14px 16px; border-radius:18px; display:flex; align-items:center; gap:10px; cursor:pointer; transition:.15s; animation:pop .3s ease;
+  background:linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.04));
+  border:1px solid rgba(255,255,255,.13);
+  box-shadow:0 8px 22px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.15); }
+.chat-card:active { transform:scale(.98); }
+.cc-title { flex:1; min-width:0; font-weight:600; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cc-date { font-size:12px; color:#a99cc9; flex:none; }
+.cc-del { width:34px; height:34px; flex:none; border-radius:10px; border:none; color:#fda4af; font-size:15px; cursor:pointer;
+  background:rgba(244,63,94,.15); box-shadow:inset 0 1px 0 rgba(255,255,255,.1); }
+.cc-del:active { transform:scale(.9); }
 
-  /* ---------- Нижняя навигация ---------- */
-  #tabbar {
-    display:flex; padding:6px 8px calc(8px + env(safe-area-inset-bottom));
-    background:rgba(18,10,36,.95); border-top:1px solid rgba(255,255,255,.08);
-  }
-  .tab {
-    flex:1; display:flex; flex-direction:column; align-items:center; gap:3px;
-    background:none; border:none; color:#8d7bb0; font-size:11.5px; cursor:pointer; padding:6px 0;
-  }
-  .tab .t-icon { font-size:22px; }
-  .tab.active { color:#c4b1ff; }
+/* ---------- NAV ---------- */
+.bottom-nav { display:flex; gap:8px; padding:8px 12px calc(8px + env(safe-area-inset-bottom));
+  background:rgba(15,9,30,.92); border-top:1px solid rgba(255,255,255,.10); backdrop-filter:blur(24px); }
+.nav-btn { flex:1; padding:8px 4px; border-radius:16px; border:none; color:#9d8fc4; font-size:12px; font-weight:600; cursor:pointer; transition:.2s;
+  display:flex; flex-direction:column; gap:3px; align-items:center; background:transparent; }
+.nav-btn span { font-size:20px; }
+.nav-btn.active { color:#fff;
+  background:linear-gradient(135deg, rgba(139,92,246,.40), rgba(99,102,241,.28));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25), 0 6px 18px rgba(124,58,237,.30); }
+
+.toast { position:fixed; left:50%; bottom:96px; transform:translateX(-50%); padding:10px 18px; border-radius:999px; z-index:50; font-size:14px; color:#fff; animation:pop .25s ease;
+  background:rgba(30,20,55,.95); border:1px solid rgba(255,255,255,.18);
+  box-shadow:0 10px 30px rgba(0,0,0,.5); }
 </style>
 </head>
 <body>
 
-<!-- ======== Вход ======== -->
 <div id="authScreen">
   <div class="auth-card">
-    <div class="auth-logo"></div>
-    <h1>Шпаргалка</h1>
-    <p id="authSubtitle">Войди или создай аккаунт — история сохранится</p>
-    <div class="auth-error" id="authError"></div>
+    <div class="logo">💡</div>
+    <h1 class="title">Шпаргалка</h1>
+    <p class="subtitle">Решаем, объясняем, сохраняем</p>
     <input id="authUser" placeholder="Юзернейм" autocomplete="username">
     <input id="authPass" type="password" placeholder="Пароль" autocomplete="current-password">
-    <button class="btn-main" id="authBtn" onclick="doSubmit()">Войти</button>
-    <div class="auth-switch" id="authSwitch">Нет аккаунта? <span onclick="toggleAuthMode()">Зарегистрироваться</span></div>
+    <div id="authError" class="err hidden"></div>
+    <button class="btn btn-main" id="loginBtn">Войти</button>
+    <button class="btn btn-ghost" id="registerBtn">Создать аккаунт</button>
   </div>
 </div>
 
-<!-- ======== Приложение ======== -->
 <div id="app" class="hidden">
-  <header>
-    <div class="logo"></div>
-    <div class="head-text">
-      <b id="viewTitle">Шпаргалка</b>
-      <small id="headSub"></small>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo small">💡</div>
+      <div>
+        <div class="brand-name">Шпаргалка</div>
+        <div class="brand-user" id="userChip"></div>
+      </div>
     </div>
-    <button class="icon-btn" id="newChatBtn" onclick="newChat()" title="Новый чат">＋</button>
-    <button class="icon-btn" id="delChatBtn" onclick="deleteCurrent()" title="Удалить чат">🗑</button>
+    <div class="top-actions">
+      <button class="icon-btn" id="newChatBtn" title="Новый чат">＋</button>
+      <button class="icon-btn" id="delChatBtn" title="Удалить чат">🗑</button>
+      <button class="icon-btn" id="logoutBtn" title="Выйти">⎋</button>
+    </div>
   </header>
 
-  <main id="main">
-    <!-- Чат -->
-    <section id="view-chat">
-      <div id="chatList"></div>
-    </section>
-
-    <!-- Калькулятор -->
-    <section id="view-calc" class="hidden">
-      <div id="calcScreen">0</div>
-      <div id="calcPad">
-        <button class="calc-btn danger" onclick="calcClear()">C</button>
-        <button class="calc-btn danger" onclick="calcBack()">⌫</button>
-        <button class="calc-btn op" onclick="calcPress('(')">(</button>
-        <button class="calc-btn op" onclick="calcPress(')')">)</button>
-        <button class="calc-btn" onclick="calcPress('7')">7</button>
-        <button class="calc-btn" onclick="calcPress('8')">8</button>
-        <button class="calc-btn" onclick="calcPress('9')">9</button>
-        <button class="calc-btn op" onclick="calcPress('÷')">÷</button>
-        <button class="calc-btn" onclick="calcPress('4')">4</button>
-        <button class="calc-btn" onclick="calcPress('5')">5</button>
-        <button class="calc-btn" onclick="calcPress('6')">6</button>
-        <button class="calc-btn op" onclick="calcPress('×')">×</button>
-        <button class="calc-btn" onclick="calcPress('1')">1</button>
-        <button class="calc-btn" onclick="calcPress('2')">2</button>
-        <button class="calc-btn" onclick="calcPress('3')">3</button>
-        <button class="calc-btn op" onclick="calcPress('−')">−</button>
-        <button class="calc-btn" onclick="calcPress('0')">0</button>
-        <button class="calc-btn" onclick="calcPress('.')">.</button>
-        <button class="calc-btn eq" onclick="calcEquals()">=</button>
-        <button class="calc-btn op" onclick="calcPress('+')">+</button>
+  <main>
+    <section id="tab-chat" class="tab">
+      <div class="messages" id="messages"></div>
+      <div class="chips">
+        <button class="chip" data-q="Объясни предыдущий ответ проще, простыми словами">🧒 Объясни проще</button>
+        <button class="chip" data-q="Сделай краткий конспект темы из последнего ответа">📝 Краткий конспект</button>
+        <button class="chip" data-q="Придумай похожую задачу для тренировки">🎯 Задача для тренировки</button>
+      </div>
+      <div class="inputbar">
+        <button class="round-btn" id="photoBtn" title="Фото задания">📷</button>
+        <input id="msgInput" placeholder="Напиши вопрос...">
+        <button class="round-btn" id="micBtn" title="Голосом">🎤</button>
+        <button class="send-btn" id="sendBtn">➤</button>
+        <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
       </div>
     </section>
 
-    <!-- История -->
-    <section id="view-history" class="hidden">
-      <div id="histList"></div>
-      <button id="logoutBtn" onclick="doLogout()">Выйти из аккаунта</button>
+    <section id="tab-calc" class="tab hidden">
+      <div class="calc-card">
+        <div class="calc-expr" id="calcExpr">0</div>
+        <div class="calc-result" id="calcResult">&nbsp;</div>
+        <button class="explain-btn" id="explainBtn">✨ Объясни это</button>
+      </div>
+      <div class="keypad" id="keypad"></div>
+    </section>
+
+    <section id="tab-history" class="tab hidden">
+      <div class="history-list" id="historyList"></div>
     </section>
   </main>
 
-  <!-- Поле ввода (только в чате) -->
-  <div class="inputbar" id="inputbar">
-    <div class="photo-chip" id="photoChip">
-      <img id="photoThumb" alt="фото">
-      <span>Фото готово</span>
-      <button onclick="clearPhoto()">✕</button>
-    </div>
-    <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none" onchange="photoPicked(this)">
-    <button class="round-btn" onclick="document.getElementById('photoInput').click()" title="Фото задания">📷</button>
-    <button class="round-btn" id="micBtn" onclick="toggleMic()" title="Голосом">🎤</button>
-    <input id="msgInput" placeholder="Напиши вопрос..." onkeydown="if(event.key==='Enter')sendMsg()">
-    <button class="round-btn" id="sendBtn" onclick="sendMsg()">➤</button>
-  </div>
-
-  <!-- Нижние вкладки -->
-  <nav id="tabbar">
-    <button class="tab active" id="tab-chat" onclick="switchTab('chat')">
-      <span class="t-icon">💬</span>Чат
-    </button>
-    <button class="tab" id="tab-calc" onclick="switchTab('calc')">
-      <span class="t-icon">🧮</span>Калькулятор
-    </button>
-    <button class="tab" id="tab-history" onclick="switchTab('history')">
-      <span class="t-icon">📚</span>История
-    </button>
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="chat"><span>💬</span>Чат</button>
+    <button class="nav-btn" data-tab="calc"><span>🧮</span>Калькулятор</button>
+    <button class="nav-btn" data-tab="history"><span>🗂</span>История</button>
   </nav>
 </div>
 
 <script>
-const API = location.protocol.startsWith('http') ? '' : 'https://tgwebkalkulator.onrender.com';
-const $ = (id) => document.getElementById(id);
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
 
-let token = localStorage.getItem('shp_token') || '';
-let username = localStorage.getItem('shp_user') || '';
-let currentConv = null;
-let pendingPhoto = null;
-let listening = false;
-let recognition = null;
-let authMode = 'login';
+let TOKEN = localStorage.getItem('shp_token') || '';
+let chatId = null;
 
-/* ---------- запросы ---------- */
-async function api(path, opts = {}) {
-  opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
-  if (token) opts.headers['Authorization'] = 'Bearer ' + token;
-  const res = await fetch(API + path, opts);
-  if (res.status === 401) { logoutLocal(); throw new Error('Нужно войти заново'); }
+let toastTimer = null;
+function toast(text) {
+  let t = document.querySelector('.toast');
+  if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); }
+  t.textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.remove(), 2500);
+}
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; }
+
+async function api(path, opts) {
+  opts = opts || {};
+  const headers = Object.assign({}, TOKEN ? { 'Authorization': 'Bearer ' + TOKEN } : {});
+  if (opts.body && !(opts.body instanceof FormData)) headers['Content-Type'] = 'application/json';
+  const res = await fetch(path, Object.assign({}, opts, { headers: Object.assign(headers, opts.headers || {}) }));
+  if (res.status === 401) { showAuth(); throw new Error('Нужно войти'); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Ошибка ' + res.status);
+  if (!res.ok) throw new Error(data.error || 'Ошибка сервера');
   return data;
 }
 
-/* ---------- вход ---------- */
-function toggleAuthMode() {
-  authMode = authMode === 'login' ? 'register' : 'login';
-  $('authBtn').textContent = authMode === 'login' ? 'Войти' : 'Создать аккаунт';
-  $('authSubtitle').textContent = authMode === 'login'
-    ? 'Войди или создай аккаунт — история сохранится'
-    : 'Придумай юзернейм и пароль — всё сохранится';
-  $('authSwitch').innerHTML = authMode === 'login'
-    ? 'Нет аккаунта? <span onclick="toggleAuthMode()">Зарегистрироваться</span>'
-    : 'Уже есть аккаунт? <span onclick="toggleAuthMode()">Войти</span>';
-}
-
-async function doSubmit() {
-  const u = $('authUser').value.trim();
-  const p = $('authPass').value;
-  $('authError').textContent = '';
-  if (!u || !p) { $('authError').textContent = 'Заполни оба поля'; return; }
-  try {
-    const data = await api('/api/' + authMode, {
-      method: 'POST',
-      body: JSON.stringify({ username: u, password: p })
-    });
-    token = data.token;
-    username = data.username;
-    localStorage.setItem('shp_token', token);
-    localStorage.setItem('shp_user', username);
-    showApp();
-  } catch (e) {
-    $('authError').textContent = e.message;
-  }
-}
-
-function logoutLocal() {
-  token = '';
-  username = '';
+/* ---------- AUTH ---------- */
+function showAuth() {
+  TOKEN = '';
   localStorage.removeItem('shp_token');
-  localStorage.removeItem('shp_user');
-  $('app').classList.add('hidden');
-  $('authScreen').style.display = 'flex';
+  $('#app').classList.add('hidden');
+  $('#authScreen').classList.remove('hidden');
 }
-
-async function doLogout() {
-  try { await api('/api/logout', { method: 'POST' }); } catch (e) {}
-  logoutLocal();
+function showApp(name) {
+  $('#authScreen').classList.add('hidden');
+  $('#app').classList.remove('hidden');
+  $('#userChip').textContent = '@' + name;
+  $('#messages').innerHTML = '';
+  addEmpty();
+  loadHistory();
 }
-
-/* ---------- вкладки ---------- */
-function switchTab(name) {
-  ['chat', 'calc', 'history'].forEach((t) => {
-    $('view-' + t).classList.toggle('hidden', t !== name);
-    $('tab-' + t).classList.toggle('active', t === name);
-  });
-  $('inputbar').style.display = name === 'chat' ? 'flex' : 'none';
-  $('newChatBtn').style.display = name === 'chat' ? '' : 'none';
-  $('delChatBtn').style.display = name === 'chat' ? '' : 'none';
-  $('viewTitle').textContent = name === 'chat' ? 'Шпаргалка' : name === 'calc' ? 'Калькулятор' : 'История';
-  if (name === 'history') loadHistory();
-}
-
-function showApp() {
-  $('authScreen').style.display = 'none';
-  $('app').classList.remove('hidden');
-  $('headSub').textContent = 'Привет, ' + username;
-  switchTab('chat');
-  newChat(true);
-}
-
-/* ---------- чат ---------- */
-function esc(s) {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-function addBubble(role, text, photoUrl) {
-  const list = $('chatList');
-  const div = document.createElement('div');
-  div.className = 'msg ' + (role === 'user' ? 'user' : 'bot');
-  if (photoUrl) {
-    const img = document.createElement('img');
-    img.src = photoUrl;
-    div.appendChild(img);
-  }
-  if (text) {
-    const span = document.createElement('span');
-    span.textContent = text;
-    div.appendChild(span);
-  }
-  list.appendChild(div);
-  $('main').scrollTop = $('main').scrollHeight;
-}
-
-function newChat(silent) {
-  currentConv = null;
-  if (!silent) $('chatList').innerHTML = '';
-  if (!silent) switchTab('chat');
-}
-
-function deleteCurrent() {
-  if (!currentConv) return;
-  api('/api/conversations/' + currentConv, { method: 'DELETE' }).then(() => newChat()).catch(() => {});
-}
-
-async function loadHistory() {
-  const list = $('histList');
-  list.innerHTML = '<div class="empty-note">Загружаю...</div>';
+async function doAuth(mode) {
+  const u = $('#authUser').value.trim();
+  const p = $('#authPass').value;
+  const errEl = $('#authError');
+  errEl.classList.add('hidden');
+  if (!u || !p) { errEl.textContent = 'Заполни оба поля'; errEl.classList.remove('hidden'); return; }
+  const btn = mode === 'login' ? $('#loginBtn') : $('#registerBtn');
+  btn.disabled = true;
   try {
-    const data = await api('/api/conversations');
-    if (!data.conversations.length) {
-      list.innerHTML = '<div class="empty-note">Пока пусто.<br>Переписки сохранятся здесь автоматически</div>';
-      return;
-    }
-    list.innerHTML = '';
-    data.conversations.forEach((c) => {
-      const item = document.createElement('div');
-      item.className = 'hist-item';
-      const d = new Date(c.created_at);
-      const when = d.toLocaleDateString('ru-RU') + ' ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-      item.innerHTML = '<div class="h-emoji">💬</div><div class="h-title"><b></b><small>' + when + '</small></div><button class="hist-del">🗑</button>';
-      item.querySelector('b').textContent = c.title;
-      item.onclick = () => openConversation(c.id);
-      item.querySelector('.hist-del').onclick = (e) => {
-        e.stopPropagation();
-        api('/api/conversations/' + c.id, { method: 'DELETE' }).then(loadHistory).catch(() => {});
-      };
-      list.appendChild(item);
-    });
+    const res = await fetch('/api/' + mode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: p }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Ошибка');
+    TOKEN = data.token;
+    localStorage.setItem('shp_token', TOKEN);
+    showApp(data.username);
   } catch (e) {
-    list.innerHTML = '<div class="empty-note">' + esc(e.message) + '</div>';
+    errEl.textContent = e.message;
+    errEl.classList.remove('hidden');
+  }
+  btn.disabled = false;
+}
+$('#loginBtn').onclick = () => doAuth('login');
+$('#registerBtn').onclick = () => doAuth('register');
+$('#authPass').addEventListener('keydown', e => { if (e.key === 'Enter') doAuth('login'); });
+
+/* ---------- MESSAGES ---------- */
+function addEmpty() {
+  if (!$('#messages').children.length) {
+    $('#messages').innerHTML = '<div class="empty"><div style="font-size:44px">💡</div>Задай вопрос текстом, фото 📷 или голосом 🎤<br><small>Всё сохранится в истории</small></div>';
   }
 }
-
-async function openConversation(id) {
-  try {
-    const data = await api('/api/conversations/' + id + '/messages');
-    currentConv = data.id;
-    $('chatList').innerHTML = '';
-    switchTab('chat');
-    data.messages.forEach((m) => addBubble(m.role, m.content));
-  } catch (e) {
-    alert(e.message);
-  }
+function addMsg(role, text) {
+  const emptyEl = $('#messages .empty');
+  if (emptyEl) emptyEl.remove();
+  const el = document.createElement('div');
+  el.className = 'msg ' + role;
+  el.textContent = text;
+  $('#messages').appendChild(el);
+  $('#messages').scrollTop = $('#messages').scrollHeight;
+  return el;
+}
+function showTyping() {
+  const el = document.createElement('div');
+  el.className = 'msg assistant typing';
+  el.innerHTML = '<span></span><span></span><span></span>';
+  $('#messages').appendChild(el);
+  $('#messages').scrollTop = $('#messages').scrollHeight;
+  return el;
 }
 
-/* ---------- фото ---------- */
-function photoPicked(input) {
-  const file = input.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    pendingPhoto = reader.result;
-    $('photoThumb').src = pendingPhoto;
-    $('photoChip').style.display = 'flex';
-  };
-  reader.readAsDataURL(file);
+async function sendMessage() {
+  const input = $('#msgInput');
+  const text = input.value.trim();
+  if (!text) return;
   input.value = '';
+  addMsg('user', text);
+  const t = showTyping();
+  try {
+    const data = await api('/api/chat', { method: 'POST', body: JSON.stringify({ chatId: chatId, message: text }) });
+    chatId = data.chatId;
+    t.remove();
+    addMsg('assistant', data.reply);
+    loadHistory();
+  } catch (e) {
+    t.remove();
+    addMsg('assistant', 'Не получилось: ' + e.message);
+  }
 }
 
-function clearPhoto() {
-  pendingPhoto = null;
-  $('photoChip').style.display = 'none';
-}
+$$('.chip').forEach(ch => { ch.onclick = () => { $('#msgInput').value = ch.dataset.q; sendMessage(); }; });
 
-/* ---------- голос ---------- */
-function toggleMic() {
+$('#sendBtn').onclick = sendMessage;
+$('#msgInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendMessage(); });
+
+/* ---------- PHOTO ---------- */
+$('#photoBtn').onclick = () => $('#photoInput').click();
+$('#photoInput').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const question = $('#msgInput').value.trim();
+  $('#msgInput').value = '';
+  addMsg('user', question ? '[Фото] ' + question : '[Фото]');
+  const t = showTyping();
+  try {
+    const fd = new FormData();
+    fd.append('photo', file);
+    if (question) fd.append('question', question);
+    if (chatId) fd.append('chatId', chatId);
+    const res = await fetch('/api/upload', { method: 'POST', headers: { 'Authorization': 'Bearer ' + TOKEN }, body: fd });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Ошибка загрузки');
+    chatId = data.chatId;
+    t.remove();
+    addMsg('assistant', data.reply);
+    loadHistory();
+  } catch (err) {
+    t.remove();
+    addMsg('assistant', 'Не получилось: ' + err.message);
+  }
+  e.target.value = '';
+});
+
+/* ---------- VOICE ---------- */
+let rec = null;
+$('#micBtn').onclick = function () {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { alert('Браузер не поддерживает распознавание речи'); return; }
-  if (listening) { recognition.stop(); return; }
-  recognition = new SR();
-  recognition.lang = 'ru-RU';
-  recognition.onresult = (e) => { $('msgInput').value = e.results[0][0].transcript; };
-  recognition.onend = () => { listening = false; $('micBtn').classList.remove('active'); };
-  recognition.onerror = () => { listening = false; $('micBtn').classList.remove('active'); };
-  listening = true;
-  $('micBtn').classList.add('active');
-  recognition.start();
-}
+  if (!SR) return toast('Голос не поддерживается этим браузером');
+  if (rec) { rec.stop(); return; }
+  rec = new SR();
+  rec.lang = 'ru-RU';
+  rec.interimResults = false;
+  rec.onresult = e => { $('#msgInput').value = e.results[0][0].transcript; };
+  rec.onend = () => { rec = null; $('#micBtn').classList.remove('active'); };
+  rec.onerror = () => { rec = null; $('#micBtn').classList.remove('active'); };
+  rec.start();
+  $('#micBtn').classList.add('active');
+};
 
-/* ---------- отправка ---------- */
-async function sendMsg() {
-  const text = $('msgInput').value.trim();
-  if (!text && !pendingPhoto) return;
-  const photo = pendingPhoto;
-  addBubble('user', text, photo);
-  $('msgInput').value = '';
-  clearPhoto();
-
-  const wait = document.createElement('div');
-  wait.className = 'msg bot';
-  wait.textContent = 'Думаю...';
-  $('chatList').appendChild(wait);
-  $('main').scrollTop = $('main').scrollHeight;
-
-  try {
-    const data = await api('/api/chat', {
-      method: 'POST',
-      body: JSON.stringify({ conversationId: currentConv, message: text, photo: photo })
-    });
-    wait.remove();
-    currentConv = data.conversationId;
-    addBubble('bot', data.reply);
-  } catch (e) {
-    wait.remove();
-    addBubble('bot', 'Не получилось: ' + e.message);
-  }
-}
-
-/* ---------- калькулятор ---------- */
+/* ---------- CALCULATOR ---------- */
 let calcExpr = '';
-function renderCalc() { $('calcScreen').textContent = calcExpr || '0'; }
-function calcPress(ch) { calcExpr += ch; renderCalc(); }
-function calcClear() { calcExpr = ''; renderCalc(); }
-function calcBack() { calcExpr = calcExpr.slice(0, -1); renderCalc(); }
-function calcEquals() {
+const KEYS = [
+  { l: 'C', v: 'C', cls: 'op' }, { l: '(', v: '(' }, { l: ')', v: ')' }, { l: '÷', v: '/', cls: 'op' },
+  { l: '7', v: '7' }, { l: '8', v: '8' }, { l: '9', v: '9' }, { l: '×', v: '*', cls: 'op' },
+  { l: '4', v: '4' }, { l: '5', v: '5' }, { l: '6', v: '6' }, { l: '−', v: '-', cls: 'op' },
+  { l: '1', v: '1' }, { l: '2', v: '2' }, { l: '3', v: '3' }, { l: '+', v: '+', cls: 'op' },
+  { l: '0', v: '0' }, { l: '.', v: '.' }, { l: '⌫', v: 'back', cls: 'op' }, { l: '=', v: '=', cls: 'eq' }
+];
+const kp = $('#keypad');
+for (const k of KEYS) {
+  const b = document.createElement('button');
+  b.className = 'key ' + (k.cls || '');
+  b.textContent = k.l;
+  b.onclick = () => pressKey(k.v);
+  kp.appendChild(b);
+}
+function evalExpr(s) {
+  if (!/^[0-9+\-*/().%\s]+$/.test(s)) return null;
   try {
-    const safe = calcExpr
-      .replace(/×/g, '*').replace(/÷/g, '/')
-      .replace(/−/g, '-').replace(/,/g, '.');
-    if (!safe || !/^[0-9+\-*/(). ]+$/.test(safe)) throw 0;
-    const val = Function('"use strict"; return (' + safe + ')')();
-    if (typeof val !== 'number' || !isFinite(val)) throw 0;
-    calcExpr = String(Number(val.toFixed(10)));
-  } catch (e) {
-    calcExpr = '';
-    $('calcScreen').textContent = 'Ошибка';
+    const val = Function('"use strict"; return (' + s.replace(/%/g, '/100') + ')')();
+    if (typeof val !== 'number' || !isFinite(val)) return null;
+    return Math.round(val * 1e10) / 1e10;
+  } catch (e) { return null; }
+}
+function renderCalc() {
+  $('#calcExpr').textContent = calcExpr || '0';
+  const val = calcExpr ? evalExpr(calcExpr) : null;
+  $('#calcResult').textContent = val === null ? ' ' : String(val);
+}
+function pressKey(v) {
+  if (v === 'C') calcExpr = '';
+  else if (v === 'back') calcExpr = calcExpr.slice(0, -1);
+  else if (v === '=') {
+    const val = evalExpr(calcExpr);
+    if (val === null) { toast('Пример не дописан'); return; }
+    calcExpr = String(val);
+    renderCalc();
     return;
-  }
+  } else calcExpr += v;
   renderCalc();
 }
-
-/* ---------- старт ---------- */
-(async function init() {
-  if (token) {
-    try {
-      const me = await api('/api/me');
-      username = me.username;
-      localStorage.setItem('shp_user', username);
-      showApp();
-      return;
-    } catch (e) {}
+$('#explainBtn').onclick = async () => {
+  if (!calcExpr) return toast('Сначала введи пример');
+  const val = evalExpr(calcExpr);
+  if (val === null) { toast('Пример не дописан'); return; }
+  switchTab('chat');
+  const shown = 'Объясни по шагам: ' + calcExpr + ' = ' + val;
+  const t = showTyping();
+  try {
+    const data = await api('/api/explain', { method: 'POST', body: JSON.stringify({ expr: calcExpr, result: String(val), chatId: chatId }) });
+    chatId = data.chatId;
+    addMsg('user', shown);
+    t.remove();
+    addMsg('assistant', data.reply);
+    loadHistory();
+  } catch (e) {
+    t.remove();
+    addMsg('assistant', 'Не получилось: ' + e.message);
   }
-  $('authScreen').style.display = 'flex';
+};
+
+/* ---------- TABS ---------- */
+$$('.nav-btn').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
+function switchTab(tab) {
+  $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  ['chat', 'calc', 'history'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
+  if (tab === 'history') loadHistory();
+}
+
+/* ---------- HISTORY ---------- */
+async function loadHistory() {
+  try {
+    const chats = await api('/api/chats');
+    const list = $('#historyList');
+    list.innerHTML = '';
+    if (!chats.length) {
+      list.innerHTML = '<div class="empty"><div style="font-size:40px">🗂</div>Пока пусто.<br>Задай первый вопрос!</div>';
+      return;
+    }
+    for (const c of chats) {
+      const card = document.createElement('div');
+      card.className = 'chat-card';
+      card.innerHTML = '<div class="cc-title">' + esc(c.title) + '</div><div class="cc-date">' + esc(String(c.created_at || '').slice(0, 16)) + '</div><button class="cc-del">🗑</button>';
+      card.querySelector('.cc-del').onclick = async ev => {
+        ev.stopPropagation();
+        if (!confirm('Удалить этот чат?')) return;
+        try { await api('/api/chats/' + c.id, { method: 'DELETE' }); } catch (e) {}
+        if (chatId === c.id) { chatId = null; $('#messages').innerHTML = ''; addEmpty(); }
+        loadHistory();
+      };
+      card.onclick = async () => {
+        const full = await api('/api/chats/' + c.id);
+        chatId = c.id;
+        $('#messages').innerHTML = '';
+        for (const m of full.messages) addMsg(m.role === 'user' ? 'user' : 'assistant', m.content);
+        switchTab('chat');
+      };
+      list.appendChild(card);
+    }
+  } catch (e) {}
+}
+
+/* ---------- TOP BUTTONS ---------- */
+$('#newChatBtn').onclick = () => { chatId = null; $('#messages').innerHTML = ''; addEmpty(); switchTab('chat'); };
+$('#delChatBtn').onclick = async () => {
+  if (!chatId) return toast('Нет открытого чата');
+  if (!confirm('Удалить текущий чат?')) return;
+  try { await api('/api/chats/' + chatId, { method: 'DELETE' }); } catch (e) {}
+  chatId = null;
+  $('#messages').innerHTML = '';
+  addEmpty();
+  loadHistory();
+};
+$('#logoutBtn').onclick = async () => {
+  try { await api('/api/logout', { method: 'POST' }); } catch (e) {}
+  showAuth();
+};
+
+/* ---------- INIT ---------- */
+(async function init() {
+  if (!TOKEN) return showAuth();
+  try {
+    const me = await api('/api/me');
+    showApp(me.username);
+  } catch (e) {
+    showAuth();
+  }
 })();
 </script>
 </body>
