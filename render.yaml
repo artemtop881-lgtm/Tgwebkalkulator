@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: sheet-ai
+    runtime: node
+    plan: starter            # диск (чтобы история не пропадала) работает только на платном плане
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: GIGACHAT_AUTH_KEY
+        sync: false          # Render сам попросит вставить ключ при создании
+      - key: NODE_TLS_REJECT_UNAUTHORIZED
+        value: "0"           # сертификаты Минцифры: без этого Node на Render заругается
+      - key: DB_PATH
+        value: /var/data/data.db
+      - key: NODE_VERSION
+        value: "20"
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
