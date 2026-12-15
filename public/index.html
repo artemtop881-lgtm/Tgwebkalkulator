@@ -157,6 +157,9 @@ main { flex:1; overflow:hidden; position:relative; }
   background:rgba(30,20,55,.95); border:1px solid rgba(255,255,255,.18);
   box-shadow:0 10px 30px rgba(0,0,0,.5); }
 </style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 </head>
 <body>
 
@@ -302,6 +305,28 @@ function addEmpty() {
     $('#messages').innerHTML = '<div class="empty"><div style="font-size:44px">💡</div>Задай вопрос текстом, фото 📷 или голосом 🎤<br><small>Всё сохранится в истории</small></div>';
   }
 }
+let pendingMath = [];
+function renderMath(el) {
+  if (window.renderMathInElement) {
+    try {
+      renderMathInElement(el, {
+        delimiters: [
+          {left: '$$', right: '$$', display: true},
+          {left: '\\[', right: '\\]', display: true},
+          {left: '$', right: '$', display: false},
+          {left: '\\(', right: '\\)', display: false}
+        ],
+        throwOnError: false
+      });
+    } catch (e) {}
+  } else {
+    pendingMath.push(el);
+  }
+}
+window.addEventListener('load', () => {
+  pendingMath.forEach(renderMath);
+  pendingMath = [];
+});
 function addMsg(role, text) {
   const emptyEl = $('#messages .empty');
   if (emptyEl) emptyEl.remove();
@@ -309,6 +334,7 @@ function addMsg(role, text) {
   el.className = 'msg ' + role;
   el.textContent = text;
   $('#messages').appendChild(el);
+  renderMath(el);
   $('#messages').scrollTop = $('#messages').scrollHeight;
   return el;
 }
